@@ -24,8 +24,8 @@ import static org.awaitility.Awaitility.await;
 class BrokerIntegrationTest {
     @Container
     static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:4.1.8-management")
-            .withEnv("RABBITMQ_DEFAULT_USER", "lab")
-            .withEnv("RABBITMQ_DEFAULT_PASS", "lab-test");
+            .withAdminUser("lab")
+            .withAdminPassword("lab-test");
 
     @Container
     static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:3.9.1");
@@ -34,8 +34,8 @@ class BrokerIntegrationTest {
     static void brokerAddresses(DynamicPropertyRegistry registry) {
         registry.add("spring.rabbitmq.host", RABBIT::getHost);
         registry.add("spring.rabbitmq.port", RABBIT::getAmqpPort);
-        registry.add("spring.rabbitmq.username", () -> "lab");
-        registry.add("spring.rabbitmq.password", () -> "lab-test");
+        registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
+        registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
     }
 
