@@ -26,6 +26,8 @@ jobs:
           cache: maven
       - run: mvn -B verify
       - run: docker compose up -d --build
+        env:
+          LAB_BUILD_TARGET: verified-runtime
       - name: Check the subpath and publish through both brokers
         run: |
           base=http://127.0.0.1:8080/message-queues
