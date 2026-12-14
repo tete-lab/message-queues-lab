@@ -29,7 +29,7 @@ jobs:
       - name: Check the subpath and publish through both brokers
         run: |
           base=http://127.0.0.1:8080/message-queues
-          curl --retry 30 --retry-connrefused --retry-delay 2 -fsS "$base/" -o /tmp/message-queues.html
+          curl --retry 30 --retry-all-errors --retry-delay 2 --max-time 5 -fsS "$base/" -o /tmp/message-queues.html
           grep -q 'id="simulation"' /tmp/message-queues.html
           curl --fail-with-body --json '{"orderId":"CI-42","fail":false}' "$base/api/orders/rabbit"
           curl --fail-with-body --json '{"orderId":"CI-42","fail":false}' "$base/api/orders/kafka"
