@@ -3,120 +3,206 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>메시지가 지나가는 길 · 메시지 큐 실습</title>
+<title>주문 메시지는 어디로 갈까요? · RabbitMQ와 Kafka</title>
 <style>
-  :root { color-scheme: dark; --bg:#10151d; --surface:#161e29; --line:#344256; --text:#f2f5fa; --muted:#afbed1; --rabbit:#ffb26b; --kafka:#78e6cb; --accent:var(--rabbit); font-family:system-ui,sans-serif; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:radial-gradient(ellipse at top right,#23384a 0,transparent 43rem),var(--bg); color:var(--text); line-height:1.6; }
-  main { width:min(1120px,calc(100% - 40px)); margin:auto; padding:52px 0 64px; }
-  h1,h2,h3,p { margin:0; }
-  h1 { font-size:clamp(2.1rem,5.5vw,4.3rem); letter-spacing:-.07em; line-height:1.15; margin:6px 0 12px; }
-  h2 { font-size:1.35rem; letter-spacing:-.035em; }
-  h3 { font-size:1.12rem; }
-  .eyebrow { color:var(--kafka); font:600 .81rem/1.6 ui-monospace,monospace; letter-spacing:.1em; }
-  .muted { color:var(--muted); }
-  header { margin-bottom:32px; }
-  .tabs,.toolbar,.live-actions { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
-  .tabs { margin:14px 0; }
-  button,input { font:inherit; }
-  button { min-height:42px; padding:7px 13px; color:var(--text); background:#202c3b; border:1px solid var(--line); border-radius:8px; cursor:pointer; }
-  button:hover:not(:disabled) { border-color:var(--accent); }
-  button[aria-pressed="true"], .primary { background:var(--accent); color:#10151d; border-color:var(--accent); font-weight:700; }
-  button:disabled { opacity:.45; cursor:default; }
-  :focus-visible { outline:3px solid #e7f2ff; outline-offset:3px; }
-  .panel { padding:clamp(16px,3vw,28px); background:var(--surface); border:1px solid var(--line); border-radius:15px; }
-  .panel-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 20px; align-items:baseline; margin-bottom:22px; }
-  .panel-head .muted { font-size:.9rem; }
-  .track { position:relative; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(12px,4.2vw,51px); min-height:140px; align-items:stretch; margin:0; padding:0; list-style:none; }
-  .node { position:relative; min-height:118px; display:grid; align-content:center; gap:3px; padding:15px 11px; text-align:center; border:1px solid var(--line); border-radius:10px; background:#101821; overflow-wrap:anywhere; }
-  .node:nth-child(-n+3)::after { content:""; position:absolute; height:1px; width:clamp(12px,4.2vw,51px); background:#61738b; left:100%; top:50%; }
-  .node.active { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
-  .node.visited .node-detail { color:var(--accent); }
-  .node-type { font:600 .68rem/1.5 ui-monospace,monospace; letter-spacing:.07em; color:var(--muted); }
-  .node-label { font-weight:750; }
-  .node-detail { color:var(--muted); font-size:.8rem; }
-  .packet { position:absolute; top:0; left:0; width:14px; height:14px; z-index:2; pointer-events:none; background:var(--accent); border:2px solid #10151d; border-radius:50%; box-shadow:0 0 0 2px var(--accent); }
-  .current { margin:17px 0 15px; min-height:100px; padding:13px 17px; background:#1e2b3b; border-radius:10px; border-left:3px solid var(--accent); }
-  .current p { color:var(--muted); }
-  .toolbar { justify-content:space-between; }
-  .toolbar > div { display:flex; flex-wrap:wrap; gap:8px; }
-  .steps { margin:0; padding-left:1.4rem; color:var(--muted); font-size:.92rem; }
-  .steps li { padding:3px 0; }
-  .steps li[aria-current="step"] { color:var(--accent); font-weight:700; }
-  .notes { display:grid; grid-template-columns:1fr 1.15fr; gap:24px; margin-top:24px; }
-  .notes h3 { margin-bottom:9px; }
-  pre { color:#d7e5f4; padding:13px; margin:0; border:1px solid var(--line); border-radius:8px; background:#101821; white-space:pre-wrap; overflow-wrap:anywhere; min-height:112px; }
-  code { font-family:ui-monospace,monospace; font-size:.84em; }
-  .live { margin-top:24px; }
-  .live p { margin:5px 0 12px; }
-  input { padding:7px 10px; background:#101821; color:var(--text); border:1px solid var(--line); border-radius:8px; width:10rem; }
-  .live-actions label { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
-  .events { max-height:260px; overflow:auto; margin:12px 0 0; padding:10px 14px 10px 32px; background:#101821; border-radius:8px; font:.84rem/1.8 ui-monospace,monospace; overflow-wrap:anywhere; }
-  .events:empty { display:none; }
-  details { margin-top:24px; }
-  summary { cursor:pointer; }
-  table { border-collapse:collapse; width:100%; margin-top:10px; min-width:460px; }
-  td,th { padding:9px 12px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }
-  .table-wrap { overflow:auto; }
-  @media (max-width:640px) {
-    main { width:calc(100% - 24px); padding-top:27px; }
-    .track { grid-template-columns:1fr 1fr; gap:12px; }
-    .node { min-height:95px; }
-    .node:nth-child(even)::after { display:none; }
-    .node:nth-child(-n+3)::after { width:12px; }
-    .notes { grid-template-columns:1fr; }
-    .current { min-height:126px; }
-  }
+:root { color-scheme:light; }
+#mq-learning {
+  --paper:#f6f3ec; --panel:#fffcf5; --white:#fffefa; --ink:#182937; --muted:#4c6070;
+  --line:#cbd1ce; --grid:#e8e8de; --accent:#145856; --accent-soft:#daece5; --accent-strong:#073f3d;
+  --warm:#8b431c; --warm-soft:#f7e3cc; --route:#91a39e;
+  color:var(--ink); font-family:system-ui,"Malgun Gothic",sans-serif; line-height:1.56;
+  max-width:1160px; margin:auto;
+}
+#mq-learning[data-family="rabbit"] { --accent:#8b431c; --accent-soft:#f7e3cc; --accent-strong:#643012; --route:#a39181; }
+body { margin:0; background:#f6f3ec; }
+#mq-learning * { box-sizing:border-box; }
+#mq-learning h1,#mq-learning h2,#mq-learning h3,#mq-learning p { margin:0; }
+#mq-learning h1 { font-size:clamp(2.3rem,5.4vw,4.75rem); letter-spacing:-.085em; line-height:1.12; }
+#mq-learning h2 { font-size:clamp(1.16rem,2.4vw,1.58rem); letter-spacing:-.04em; }
+#mq-learning h3 { font-size:1rem; letter-spacing:-.025em; }
+#mq-learning button,#mq-learning input { font:inherit; }
+#mq-learning button {
+  min-height:44px; border:1px solid var(--line); color:var(--ink); background:var(--white); padding:7px 13px;
+  border-radius:10px; cursor:pointer; text-align:center;
+}
+#mq-learning button:hover:not(:disabled) { border-color:var(--accent); }
+#mq-learning button:disabled { opacity:.45; cursor:default; }
+#mq-learning button[aria-pressed="true"] { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-strong); font-weight:750; }
+#mq-learning button.primary { color:#fff; background:var(--accent-strong); border-color:var(--accent-strong); font-weight:750; }
+#mq-learning button:focus-visible,#mq-learning input:focus-visible,#mq-learning summary:focus-visible { outline:3px solid #346acc; outline-offset:3px; }
+#mq-learning .page-head { display:grid; gap:12px; padding-top:clamp(26px,5vw,66px); margin-bottom:26px; }
+#mq-learning .technologies { color:var(--accent-strong); font-size:.8rem; font-weight:750; letter-spacing:.15em; }
+#mq-learning .page-head p:last-child { color:var(--muted); max-width:58ch; }
+#mq-learning .scenario-bar,#mq-learning .controls,#mq-learning .live-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+#mq-learning .scenario-bar { margin:0 0 12px; }
+#mq-learning .scenario-bar button { padding-inline:14px; }
+#mq-learning .frame { border:1px solid var(--line); border-radius:18px; overflow:hidden; background:var(--panel); }
+#mq-learning .scene-head { display:flex; justify-content:space-between; gap:8px 18px; align-items:baseline; flex-wrap:wrap; padding:19px 24px 13px; }
+#mq-learning .broker-name { font-size:.84rem; font-weight:750; color:var(--accent-strong); }
+#mq-learning .diagram {
+  position:relative; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.46fr) minmax(0,1.08fr); gap:clamp(22px,5vw,66px);
+  padding:22px clamp(15px,3vw,34px) 25px; isolation:isolate;
+  background-color:#f9f9f0; background-image:radial-gradient(var(--grid) 1px,transparent 1px); background-size:15px 15px;
+  border-block:1px solid #dedfd5;
+}
+#mq-learning .wires { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+#mq-learning .wire { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+#mq-learning .column { position:relative; display:flex; flex-direction:column; justify-content:center; gap:10px; min-width:0; }
+#mq-learning .column-label { color:var(--muted); font-size:.79rem; font-weight:800; letter-spacing:.06em; }
+#mq-learning .card {
+  position:relative; background:var(--white); border:1px solid #c9d1cc; border-radius:12px;
+  display:grid; grid-template-columns:42px minmax(0,1fr); gap:7px 9px; align-items:center; padding:10px; min-height:65px;
+}
+#mq-learning .card.active { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+#mq-learning .card.done { background:var(--accent-soft); border-color:var(--accent); }
+#mq-learning .icon {
+  display:grid; place-items:center; width:38px; height:38px; border-radius:10px;
+  background:#edf0e9; color:#234b58; font-size:1.05rem; font-weight:800; white-space:nowrap;
+}
+#mq-learning .icon::before { content:attr(data-icon); }
+#mq-learning .icon[data-icon="🖥"] { background:#e4edf5; color:#243e61; }
+#mq-learning .icon[data-icon="📱"] { background:#f4e7da; color:#71431e; }
+#mq-learning .card-title { display:block; font-size:.91rem; font-weight:800; line-height:1.28; word-break:keep-all; }
+#mq-learning .card-note { display:block; font-size:.75rem; color:var(--muted); line-height:1.35; margin-top:3px; overflow-wrap:anywhere; }
+#mq-learning .hub {
+  position:relative; background:var(--accent-soft); border:1px solid var(--accent); border-radius:15px;
+  padding:13px; min-width:0;
+}
+#mq-learning .hub-title { margin-bottom:10px; }
+#mq-learning .hub-title strong { display:block; font-size:1.04rem; letter-spacing:-.035em; }
+#mq-learning .hub-title small { display:block; color:var(--accent-strong); }
+#mq-learning .bin { padding:7px 9px; border:1px solid #b5c4b9; background:var(--white); border-radius:8px; margin-top:5px; }
+#mq-learning .bin-label { display:block; font-size:.72rem; font-weight:750; color:var(--muted); }
+#mq-learning .records { display:flex; flex-wrap:wrap; align-items:center; gap:4px; min-height:26px; }
+#mq-learning .record { padding:2px 5px; border:1px solid var(--line); border-radius:4px; font-size:.68rem; font-weight:700; color:var(--muted); }
+#mq-learning .record.current-record { background:var(--accent-strong); border-color:var(--accent-strong); color:#fff; }
+#mq-learning .records .empty { color:var(--muted); font-size:.75rem; }
+#mq-learning .hub-foot { margin-top:8px; font-size:.74rem; color:var(--accent-strong); font-weight:700; }
+#mq-learning .status-panel {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(160px,.4fr); gap:12px 22px;
+  padding:17px 24px; align-items:start; min-height:132px;
+}
+#mq-learning .step-line { display:flex; flex-wrap:wrap; gap:5px 10px; align-items:baseline; }
+#mq-learning .stage-no { font-size:.8rem; font-weight:800; color:var(--accent-strong); white-space:nowrap; }
+#mq-learning .step-body { margin-top:5px; color:var(--muted); max-width:65ch; font-size:.92rem; }
+#mq-learning .state { border-left:3px solid var(--accent); padding:3px 0 3px 10px; }
+#mq-learning .state strong,#mq-learning .state span { display:block; }
+#mq-learning .state strong { font-size:.77rem; color:var(--muted); }
+#mq-learning .state span { font-weight:750; font-size:.9rem; color:var(--accent-strong); }
+#mq-learning .frame-foot { padding:0 24px 18px; display:flex; gap:10px; justify-content:space-between; align-items:center; flex-wrap:wrap; }
+#mq-learning .steps { display:flex; gap:5px; }
+#mq-learning .steps button { min-width:40px; min-height:44px; padding:4px; }
+#mq-learning .readmore { margin-top:18px; display:grid; gap:10px; }
+#mq-learning details { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:13px 17px; }
+#mq-learning summary { font-weight:800; cursor:pointer; }
+#mq-learning details dl { margin:12px 0 0; }
+#mq-learning details dt { font-weight:750; margin-top:7px; }
+#mq-learning details dd { margin:1px 0 0; color:var(--muted); }
+#mq-learning pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:11px; margin-bottom:0; background:#eceee7; border-radius:8px; }
+#mq-learning .live { margin-top:18px; padding:18px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+#mq-learning .live p { margin:5px 0 12px; color:var(--muted); }
+#mq-learning input { min-height:44px; padding:7px; width:8.75rem; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+#mq-learning .events { margin-bottom:0; max-height:210px; overflow:auto; overflow-wrap:anywhere; padding-left:26px; font: .85rem/1.7 ui-monospace,monospace; }
+#mq-learning .events:empty { display:none; }
+#mq-learning.standalone { width:min(1160px,calc(100% - 40px)); padding-bottom:35px; }
+#mq-learning.embed { --panel:var(--card,#faf9f2); --white:var(--background,#fff); --ink:var(--foreground,#182937);
+  --muted:var(--muted-foreground,#4c6070); --line:var(--border,#ccd2ce); max-width:none;
+  --diagram:var(--background,#f9f9f0);
+}
+#mq-learning.embed .diagram { background-color:var(--diagram); background-image:none; border-color:var(--line); }
+#mq-learning.embed .card { border-color:var(--line); }
+#mq-learning.embed .card.active { border-color:var(--accent); }
+#mq-learning.embed .card.done,#mq-learning.embed .hub,#mq-learning.embed .bin { color:#182937; }
+#mq-learning.embed .card.done .card-note,#mq-learning.embed .bin-label,#mq-learning.embed .record,#mq-learning.embed .records .empty { color:#425867; }
+#mq-learning.embed .record.current-record,#mq-learning.embed button.primary { color:#fff; }
+#mq-learning.embed .broker-name,#mq-learning.embed .stage-no,#mq-learning.embed .state span { color:var(--ink); }
+@media (max-width:700px) {
+  #mq-learning.standalone { width:calc(100% - 24px); }
+  #mq-learning .scene-head,#mq-learning .frame-foot,#mq-learning .status-panel { padding-inline:13px; }
+  #mq-learning .diagram { grid-template-columns:minmax(0,1fr); gap:27px; padding:12px 12px 18px; }
+  #mq-learning .column { display:grid; gap:7px; grid-template-columns:1fr 1fr; }
+  #mq-learning .column-label,#mq-learning .hub { grid-column:1/-1; }
+  #mq-learning .column.outbound .card:last-child:nth-child(even) { grid-column:1/-1; }
+  #mq-learning .card { padding:7px; grid-template-columns:31px minmax(0,1fr); gap:5px; }
+  #mq-learning .icon { width:28px;height:31px;font-size:1rem }
+  #mq-learning .status-panel { grid-template-columns:1fr; min-height:138px; }
+  #mq-learning .controls { gap:5px; }
+  #mq-learning .controls button { padding-inline:8px; }
+  #mq-learning .steps button { min-width:38px; }
+}
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <p class="eyebrow">SPRING BOOT · RABBITMQ · APACHE KAFKA</p>
-    <h1>메시지가 지나가는 길</h1>
-    <p class="muted">주문 알림 작업은 큐로, 주문이 생성됐다는 사실은 이벤트 로그로 전달해 보세요.</p>
-  </header>
-
-  <section aria-labelledby="simulation">
-    <h2 id="simulation">동작 시뮬레이션</h2>
-    <div class="tabs" aria-label="실습 시나리오">
-      <button data-scenario="ack" aria-pressed="true">RabbitMQ · ACK</button>
-      <button data-scenario="dead" aria-pressed="false">RabbitMQ · NACK와 DLQ</button>
-      <button data-scenario="groups" aria-pressed="false">Kafka · 컨슈머 그룹</button>
-      <button data-scenario="replay" aria-pressed="false">Kafka · 리플레이</button>
+<main id="mq-learning" class="standalone" data-family="rabbit">
+<!-- SITE_HEADER -->
+<header class="page-head">
+  <p class="technologies">RABBITMQ / APACHE KAFKA</p>
+  <h1>주문 메시지는<br>어디로 갈까요?</h1>
+  <p>쇼핑몰에 주문이 들어왔습니다. 주문 확인 알림을 보내는 일과 재고·매출에 주문을 기록하는 일이 어떻게 달라지는지 따라가 보세요.</p>
+</header>
+<!-- /SITE_HEADER -->
+<section id="simulation" aria-label="주문 메시지 흐름 실습">
+  <div class="scenario-bar" role="group" aria-label="시나리오 선택">
+    <button type="button" data-case="ack" aria-pressed="true">알림 보내기</button>
+    <button type="button" data-case="dead" aria-pressed="false">실패한 알림 보관</button>
+    <button type="button" data-case="groups" aria-pressed="false">한 주문을 두 곳에서 읽기</button>
+    <button type="button" data-case="replay" aria-pressed="false">지난 주문 다시 읽기</button>
+  </div>
+  <div class="frame">
+    <div class="scene-head">
+      <h2 id="scene-title"></h2><span id="broker-name" class="broker-name"></span>
     </div>
-    <div class="panel">
-      <div class="panel-head">
-        <h3 id="scenario-title"></h3>
-        <span class="muted" id="scenario-subtitle"></span>
+    <div id="diagram" class="diagram" role="group" aria-label="보내는 곳, 메시지를 맡는 곳, 받는 곳의 연결도">
+      <canvas id="wires" class="wire" aria-hidden="true"></canvas>
+      <div class="column inbound">
+        <p class="column-label">보내는 곳</p>
+        <div class="card" data-node="web"><span class="icon" data-icon="🖥" aria-hidden="true"></span><div><span class="card-title">웹 쇼핑몰</span><span class="card-note" id="web-note"></span></div></div>
+        <div class="card" data-node="app"><span class="icon" data-icon="📱" aria-hidden="true"></span><div><span class="card-title">주문 앱</span><span class="card-note" id="app-note"></span></div></div>
       </div>
-      <ol class="track" id="track" aria-label="메시지 이동 경로"></ol>
-      <div class="current" aria-live="polite" aria-atomic="true">
-        <h3 id="step-title"></h3>
-        <p id="step-body"></p>
-      </div>
-      <div class="toolbar">
-        <div>
-          <button id="play" class="primary">자동 재생</button>
-          <button id="back">이전</button>
-          <button id="next">다음</button>
-          <button id="reset">처음으로</button>
+      <div class="column middle">
+        <p class="column-label">메시지를 맡는 곳</p>
+        <div class="hub" data-node="hub">
+          <div class="hub-title"><strong id="hub-title"></strong><small id="hub-label"></small></div>
+          <div id="bins"></div><p class="hub-foot" id="hub-foot"></p>
         </div>
-        <span id="position" class="muted"></span>
       </div>
-      <div class="notes">
-        <section aria-labelledby="step-heading">
-          <h3 id="step-heading">처리 순서</h3>
-          <ol class="steps" id="steps"></ol>
-        </section>
-        <section aria-labelledby="code-heading">
-          <h3 id="code-heading">Spring Boot 코드</h3>
-          <pre><code id="code"></code></pre>
-        </section>
-      </div>
+      <div class="column outbound" id="outbound"></div>
     </div>
-  </section>
-
+    <div class="status-panel" aria-live="polite" aria-atomic="true">
+      <div>
+        <div class="step-line"><span class="stage-no" id="stage-no"></span><h3 id="step-title"></h3></div>
+        <p class="step-body" id="step-body"></p>
+      </div>
+      <p class="state"><strong>지금 메시지는</strong><span id="message-state"></span></p>
+    </div>
+    <div class="frame-foot">
+      <div class="controls" role="group" aria-label="재생 조작">
+        <button class="primary" type="button" id="play">자동 재생</button>
+        <button type="button" id="back">이전</button>
+        <button type="button" id="next">다음</button>
+        <button type="button" id="reset">처음으로</button>
+      </div>
+      <div class="steps" id="steps" role="group" aria-label="단계 바로 가기"></div>
+    </div>
+  </div>
+</section>
+<!-- SITE_NOTES -->
+<section class="readmore" aria-label="비교와 기술 용어">
+  <details>
+    <summary>어떤 상황에 어떤 도구를 쓸까요?</summary>
+    <dl>
+      <dt>회의 초대 메일 보내기, 사진 크기 줄이기 → RabbitMQ</dt>
+      <dd>누군가 먼저 맡아 일을 끝내면 대기 목록에서 지울 수 있는 작업에 잘 맞습니다.</dd>
+      <dt>재고 반영, 매출 집계, 지난 주문 분석 → Kafka</dt>
+      <dd>여러 곳에서 같은 기록을 각자의 속도로 읽고, 필요하면 이전 기록도 다시 확인하는 데 잘 맞습니다.</dd>
+    </dl>
+  </details>
+  <details>
+    <summary>그림의 개발 용어와 Spring Boot 코드</summary>
+    <dl id="glossary"></dl>
+    <pre><code id="code"></code></pre>
+  </details>
+</section>
   <section class="panel live" aria-labelledby="live">
     <h2 id="live">실제 브로커로 보내기</h2>
     <p class="muted" id="live-status" role="status"></p>
@@ -130,166 +216,320 @@
     <ol class="events" id="events" aria-label="브로커 실습 기록" tabindex="0"></ol>
   </section>
 
-  <details class="panel" open>
-    <summary>어떤 프로젝트에 잘 맞을까요?</summary>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th scope="col">질문</th><th scope="col">RabbitMQ 작업 큐</th><th scope="col">Kafka 이벤트 로그</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">어디에 보낼까요?</th><td>Exchange가 routing key와 binding으로 큐 선택</td><td>키에 따라 토픽의 파티션 선택</td></tr>
-        <tr><th scope="row">누가 처리할까요?</th><td>같은 큐를 보는 워커 한 곳에 각 전달을 할당</td><td>그룹마다 독립적으로 읽으며, 그룹 안에서 파티션 분담</td></tr>
-        <tr><th scope="row">처리 후에는?</th><td>ACK한 메시지는 해당 큐에서 제거</td><td>그룹이 오프셋을 커밋하고 레코드는 보존 정책에 따라 유지</td></tr>
-        <tr><th scope="row">잘 맞는 예</th><td>이메일 발송, 썸네일 생성, 문서 변환</td><td>주문 이벤트 구독, 클릭스트림 분석, CDC 파이프라인</td></tr>
-      </tbody>
-    </table>
-    </div>
-  </details>
+
+<!-- /SITE_NOTES -->
 </main>
 <script>
+(() => {
+const root = document.getElementById("mq-learning");
+const byId = id => root.querySelector("#" + id);
+const diagram = byId("diagram");
+const canvas = byId("wires");
+const ctx = canvas.getContext("2d");
+const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const scenarios = {
   ack: {
-    title: "알림 작업을 워커 하나가 처리",
-    subtitle: "RabbitMQ · 직접 라우팅",
-    nodes: [["PRODUCER","주문 API","ORD-42"],["EXCHANGE","Direct exchange","notification.send"],["QUEUE","알림 작업 큐","대기 또는 전달 중"],["CONSUMERS","워커 A / 워커 B","이번 전달 → 워커 A"]],
-    steps: [
-      [0,"알림 작업을 보냅니다","주문 API가 주문 ID를 메시지 본문에 담아 발행합니다."],
-      [1,"Exchange가 경로를 찾습니다","routing key가 binding과 일치해 알림 작업 큐로 들어갑니다."],
-      [2,"알림 큐에서 전달을 기다립니다","워커가 작업을 가져가면 ACK가 올 때까지 해당 전달은 미확인 상태입니다."],
-      [3,"워커 하나가 작업합니다","같은 큐를 구독하는 두 워커 중 이번 전달은 A가 받습니다."],
-      [2,"ACK를 받고 큐에서 제거합니다","처리를 끝낸 워커가 ACK를 보내면 큐에서 이 메시지가 제거됩니다."]
-    ],
-    code: "rabbit.send(EXCHANGE, ROUTING_KEY, message, correlation);\n// @RabbitListener(queues = JOBS)\nchannel.basicAck(delivery, false);"
+    family:"rabbit", title:"알림 한 통을 보냅니다", source:"web", message:"#1042 알림 요청",
+    hub:["알림 작업 전달함","RabbitMQ · 작업 큐"],
+    recipients:[["worker-a","✉","알림 담당 A","작업 대기"],["worker-b","✉","알림 담당 B","작업 대기"]],
+    links:[["web","hub"],["app","hub"],["hub","worker-a"],["hub","worker-b"]],
+    terms:[["작업 큐 (Queue)","보내야 할 알림 요청이 기다리는 줄"],["완료 신호 (ACK)","워커가 작업을 끝냈다고 브로커에 보내는 응답"]],
+    code:"rabbit.send(EXCHANGE, ROUTING_KEY, message, correlation);\nchannel.basicAck(delivery, false);",
+    steps:[
+      {title:"웹 쇼핑몰에 주문이 들어옵니다",body:"쇼핑몰은 고객에게 보낼 주문 확인 알림을 요청합니다.",state:"웹 쇼핑몰에서 보낼 준비가 됐어요",active:"web"},
+      {title:"알림 요청이 대기열로 갑니다",body:"RabbitMQ가 요청을 알림 대기열로 보냅니다. 담당자가 바쁘면 순서를 기다립니다.",state:"대기열에 요청 1건이 있어요",route:["web","hub"],queue:true},
+      {title:"알림 담당 한 곳이 요청을 받습니다",body:"담당 A가 요청을 맡습니다. RabbitMQ는 완료 신호가 올 때까지 이 요청을 추적합니다.",state:"담당 A의 완료 신호를 기다려요",route:["hub","worker-a"],queue:true,worker:"알림 전송 중"},
+      {title:"알림이 발송되고 대기열이 비워집니다",body:"담당 A가 완료를 알리면 해당 요청이 대기열에서 사라집니다. 담당 B는 같은 요청을 처리하지 않았습니다.",state:"알림 발송 완료 · 남은 요청 0건",route:["worker-a","hub"],signal:"ACK",worker:"발송 완료",done:["worker-a"]}
+    ]
   },
   dead: {
-    title: "실패한 작업을 격리",
-    subtitle: "RabbitMQ · Dead-letter queue",
-    nodes: [["QUEUE","알림 작업 큐","ORD-42"],["CONSUMER","알림 워커","실패 발생"],["EXCHANGE","Dead-letter exchange","기본 exchange"],["QUEUE","실패 보관 큐","lab.notification.dead"]],
-    steps: [
-      [0,"실패하도록 설정한 주문이 도착합니다","시뮬레이션에서 메시지는 알림 작업 큐에 있는 상태로 시작합니다."],
-      [1,"워커가 NACK를 보냅니다","이 예제는 requeue=false로 설정해 원래 큐에 다시 넣지 않습니다."],
-      [2,"Dead-letter 경로를 사용합니다","작업 큐에 설정한 DLX가 구성된 routing key로 메시지를 보냅니다."],
-      [3,"실패 메시지를 따로 확인합니다","DLQ에서 원인을 조사한 뒤 재처리 여부를 결정할 수 있습니다."]
-    ],
-    code: "QueueBuilder.durable(JOBS)\n    .deadLetterExchange(\"\")\n    .deadLetterRoutingKey(DEAD).build();\nchannel.basicNack(delivery, false, false);"
+    family:"rabbit", title:"실패한 요청을 따로 보관합니다", source:"app", message:"#1043 알림 요청",
+    hub:["알림 작업 전달함","RabbitMQ · 작업 큐"],
+    recipients:[["worker-a","✉","알림 담당 A","작업 대기"],["dead-letter","⚠","실패 보관함","실패 기록 없음"]],
+    links:[["web","hub"],["app","hub"],["hub","worker-a"],["hub","dead-letter"]],
+    terms:[["실패 신호 (NACK)","워커가 작업을 완료하지 못했다고 알리는 응답"],["실패 보관함 (DLQ)","실습 설정에 따라 실패 메시지를 따로 모아 확인하는 큐"]],
+    code:"channel.basicNack(delivery, false, false);\n// 작업 큐의 DLX 설정에 따라 실패 보관함으로 라우팅",
+    steps:[
+      {title:"주문 앱에서 알림을 요청합니다",body:"이번에는 주문 확인 알림을 보내는 과정에서 오류가 난 상황을 봅니다.",state:"주문 앱에서 보낼 준비가 됐어요",active:"app"},
+      {title:"대기열을 거쳐 담당자에게 갑니다",body:"알림 담당 A가 요청을 맡지만 알림을 보낼 수 없습니다.",state:"담당 A가 요청을 맡았어요",route:["app","hub","worker-a"],queue:true,worker:"전송 실패"},
+      {title:"담당자가 실패를 알립니다",body:"이번 실습에서는 같은 대기열에 즉시 되돌려 보내지 않도록 설정했습니다.",state:"실패 신호가 RabbitMQ에 도착해요",route:["worker-a","hub"],signal:"NACK",worker:"전송 실패"},
+      {title:"요청이 실패 보관함으로 옮겨집니다",body:"담당자는 보관함에서 실패한 요청을 찾고 원인을 확인할 수 있습니다.",state:"실패 보관함에 1건이 있어요",route:["hub","dead-letter"],worker:"전송 실패",dead:true,done:["dead-letter"]}
+    ]
   },
   groups: {
-    title: "같은 주문 이벤트를 두 그룹이 읽음",
-    subtitle: "Kafka · 키, 파티션, 오프셋",
-    nodes: [["PRODUCER","주문 API","key = ORD-42"],["TOPIC","주문 이벤트 로그","P0 · P1 · P2"],["GROUP","재고 그룹","읽기와 커밋"],["GROUP","분석 그룹","독립 읽기와 커밋"]],
-    steps: [
-      [0,"주문 생성 사실을 발행합니다","주문 ID를 레코드의 키로 사용합니다."],
-      [1,"파티션에 레코드를 추가합니다","그림에서는 P1에 기록됐다고 가정합니다. 실제 파티션과 오프셋은 실행 기록에서 확인할 수 있습니다."],
-      [2,"재고 그룹이 읽고 커밋합니다","재고 그룹 내부에서는 P1을 맡은 컨슈머가 처리합니다."],
-      [3,"분석 그룹도 같은 레코드를 읽습니다","두 그룹의 진행 위치는 독립적입니다. 설명 순서이며 실제 처리 순서는 달라질 수 있습니다."]
-    ],
-    code: "kafka.send(EVENTS, orderId, eventId);\n// 두 @KafkaListener는 groupId가 서로 다름\nacknowledgment.acknowledge();"
+    family:"kafka", title:"같은 주문을 두 곳에서 읽습니다", source:"web", message:"주문 #1042",
+    hub:["주문 기록 장부","Kafka · 주문 토픽"],
+    recipients:[["stock","📦","재고 관리","읽기 대기"],["sales","▥","매출 집계","읽기 대기"]],
+    links:[["web","hub"],["app","hub"],["hub","stock"],["hub","sales"]],
+    terms:[["토픽 (Topic)","주문처럼 같은 종류의 사건이 들어가는 기록 묶음"],["파티션 (Partition)","토픽 안에서 순서대로 쌓이는 기록 줄"],["읽은 위치 (Offset)","각 기록의 위치 번호. 구독 팀마다 다음에 읽을 위치를 기억"]],
+    code:"kafka.send(EVENTS, orderId, eventId);\n// 재고 그룹과 분석 그룹이 각각 읽고 커밋합니다.\nacknowledgment.acknowledge();",
+    steps:[
+      {title:"쇼핑몰에서 주문이 생성됩니다",body:"이번에는 알림 요청 대신 ‘주문이 들어왔다’는 사실을 남깁니다.",state:"주문 사실을 기록할 준비가 됐어요",active:"web"},
+      {title:"Kafka가 주문 사실을 장부에 추가합니다",body:"주문 ID에 따라 기록 줄을 고릅니다. 그림에서는 2번 줄에 주문 #1042가 추가됩니다.",state:"2번 줄 08번 칸에 주문이 남아요",route:["web","hub"],logged:true},
+      {title:"재고 관리가 같은 주문을 읽습니다",body:"재고 팀이 주문을 반영하고 자기 팀이 어디까지 읽었는지 표시합니다.",state:"재고 팀이 읽었고 장부는 그대로예요",route:["hub","stock"],logged:true,stock:true,done:["stock"]},
+      {title:"매출 집계도 그 주문을 읽습니다",body:"매출 팀도 같은 기록을 자기 속도로 읽습니다. 두 팀이 읽은 후에도 주문은 장부에 남습니다.",state:"두 팀이 읽은 뒤에도 기록이 남아요",route:["hub","sales"],logged:true,stock:true,sales:true,done:["stock","sales"]}
+    ]
   },
   replay: {
-    title: "이미 소비한 이벤트를 다시 읽음",
-    subtitle: "Kafka · 보존 구간에서 다시 읽기",
-    nodes: [["TOPIC","주문 이벤트 로그","P1 · offset 8"],["GROUP","기존 컨슈머","next offset 9"],["OBSERVER","관찰용 컨슈머","seekToBeginning"],["RESULT","이전 레코드 조회","P1 · offset 8"]],
-    steps: [
-      [0,"Kafka 로그에 레코드가 있습니다","이 예에서는 P1의 오프셋 8이 보존 기간 안에 있습니다."],
-      [1,"기존 그룹이 다음 위치를 커밋합니다","P1의 다음 읽기 위치는 9가 됩니다. 레코드 8은 로그에 남습니다."],
-      [2,"별도의 컨슈머가 처음부터 읽습니다","토픽 파티션을 직접 할당하고 현재 보존된 가장 이른 오프셋으로 이동합니다."],
-      [3,"같은 오프셋의 레코드를 확인합니다","관찰용 컨슈머는 기존 그룹의 오프셋을 바꾸지 않습니다."]
-    ],
-    code: "reader.assign(partitions);\nreader.seekToBeginning(partitions);\nreader.poll(Duration.ofMillis(300));"
+    family:"kafka", title:"예전에 읽은 주문을 다시 읽습니다", source:"app", message:"주문 #1042",
+    hub:["주문 기록 장부","Kafka · 주문 토픽"],
+    recipients:[["sales","▥","기존 매출 집계","다음 읽기 위치: 09"],["replay","↶","새 분석 작업","읽기 전"]],
+    links:[["web","hub"],["app","hub"],["hub","sales"],["hub","replay"]],
+    terms:[["보존 기간 (Retention)","기록을 다시 읽을 수 있도록 남겨 두는 기간"],["되감기 (Replay)","보존된 이전 위치로 이동해 다시 읽는 작업"]],
+    code:"reader.assign(partitions);\nreader.seekToBeginning(partitions);\nreader.poll(Duration.ofMillis(300));",
+    steps:[
+      {title:"장부에 지난 주문이 남아 있습니다",body:"기존 매출 팀이 읽은 주문 #1042는 아직 보존 기간 안에 있습니다.",state:"2번 줄 08번 칸에 기록이 남아 있어요",active:"hub",logged:true},
+      {title:"기존 팀에는 다음 위치가 있습니다",body:"기존 매출 팀은 08번을 읽어 다음에 09번부터 읽을 예정입니다.",state:"기존 팀의 다음 위치는 09번이에요",active:"sales",logged:true,done:["sales"]},
+      {title:"새 분석 작업이 지난 주문을 찾아갑니다",body:"새 분석은 자기 읽기 위치를 이전 기록으로 이동합니다. 기존 팀의 위치는 그대로입니다.",state:"새 분석이 08번 기록으로 이동해요",route:["replay","hub"],signal:"이전 기록",logged:true,done:["sales"]},
+      {title:"같은 주문 기록을 다시 읽습니다",body:"새 분석에서 주문 #1042를 다시 사용합니다. 장부의 기록과 기존 매출 팀의 위치는 유지됩니다.",state:"지난 주문 #1042를 다시 읽었어요",route:["hub","replay"],logged:true,replayed:true,done:["sales","replay"]}
+    ]
   }
 };
-const byId = id => document.getElementById(id);
-const track = byId("track");
-const selector = [...document.querySelectorAll("[data-scenario]")];
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-let scenarioKey = "ack";
-let index = 0;
+let key = "ack";
+let stepIndex = 0;
 let timer;
-let nodes = [];
-let packet;
-let currentAnimation;
+let frame;
+let routeProgress = 1;
 
 function element(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (className) node.className = className;
-  return node;
+  const result = document.createElement(tag);
+  if (text) result.textContent = text;
+  if (className) result.className = className;
+  return result;
 }
+
+function makeRecipient([id, icon, title, note]) {
+  const card = element("div", "", "card");
+  card.dataset.node = id;
+  const badge = element("span", "", "icon");
+  badge.dataset.icon = icon;
+  badge.setAttribute("aria-hidden", "true");
+  const label = element("div");
+  label.append(element("span",title,"card-title"),element("span",note,"card-note"));
+  card.append(badge,label);
+  return card;
+}
+
+function makeBin(title, records) {
+  const bin = element("div", "", "bin");
+  const items = element("div", "", "records");
+  for (const record of records) {
+    items.append(element("span", record.text, record.current ? "record current-record" : record.empty ? "empty" : "record"));
+  }
+  bin.append(element("span",title,"bin-label"),items);
+  return bin;
+}
+
+function updateHub(scenario, step) {
+  let bins;
+  let foot;
+  if (scenario.family === "rabbit") {
+    bins = [makeBin("알림 대기열", [step.queue ? {text:scenario.message,current:true} : {text:"비어 있음",empty:true}])];
+    foot = step.queue ? "완료나 실패 신호를 기다립니다." : step.dead ? "실패 요청은 대기열 밖에 있습니다." : "끝난 작업은 대기열에서 사라집니다.";
+  } else {
+    const previous = [{text:"06 · #1040"},{text:"07 · #1041"}];
+    const active = step.logged ? [{text:"08 · #1042",current:true}] : [];
+    bins = [
+      makeBin("1번 줄",[{text:"03 · #1034"},{text:"04 · #1039"}]),
+      makeBin("2번 줄",[...previous,...active]),
+      makeBin("3번 줄",[{text:"11 · #1037"}])
+    ];
+    foot = "기록을 읽어도 장부에는 그대로 남습니다.";
+  }
+  byId("bins").replaceChildren(...bins);
+  byId("hub-foot").textContent = foot;
+}
+
+function updateCards(scenario, step) {
+  for (const card of diagram.querySelectorAll(".card")) {
+    const id = card.dataset.node;
+    card.classList.toggle("active",id === (step.route?.at(-1) ?? step.active));
+    card.classList.toggle("done",step.done?.includes(id) ?? false);
+  }
+  const notes = {
+    "worker-a":step.worker, "dead-letter":step.dead ? "실패 요청 #1043 보관 중" : null,
+    stock:step.stock ? "읽음 · 다음 위치 09" : null,
+    sales:step.sales ? "읽음 · 다음 위치 09" : null,
+    replay:step.replayed ? "08번 기록을 다시 읽음" : null
+  };
+  for (const [id,,, initial] of scenario.recipients) {
+    diagram.querySelector('[data-node="' + id + '"] .card-note').textContent = notes[id] ?? initial;
+  }
+}
+
+function nodeBounds(id) {
+  const node = diagram.querySelector('[data-node="' + id + '"]');
+  const bounds = node.getBoundingClientRect();
+  const stage = diagram.getBoundingClientRect();
+  return {left:bounds.left-stage.left,right:bounds.right-stage.left,
+    top:bounds.top-stage.top,bottom:bounds.bottom-stage.top,
+    x:bounds.left-stage.left+bounds.width/2,y:bounds.top-stage.top+bounds.height/2};
+}
+
+function curve(from, to) {
+  const a = nodeBounds(from);
+  const b = nodeBounds(to);
+  const stacked = getComputedStyle(diagram).gridTemplateColumns.split(" ").length === 1;
+  if (stacked) {
+    const start = [a.x,b.y >= a.y ? a.bottom : a.top];
+    const end = [b.x,b.y >= a.y ? b.top : b.bottom];
+    const mid = (start[1]+end[1])/2;
+    return [start,[start[0],mid],[end[0],mid],end];
+  }
+  const start = [b.x >= a.x ? a.right : a.left,a.y];
+  const end = [b.x >= a.x ? b.left : b.right,b.y];
+  const mid = (start[0]+end[0])/2;
+  return [start,[mid,start[1]],[mid,end[1]],end];
+}
+
+function pointOn(points, fraction) {
+  const remain = 1-fraction;
+  return [0,1].map(axis => remain**3*points[0][axis] + 3*remain**2*fraction*points[1][axis] +
+    3*remain*fraction**2*points[2][axis] + fraction**3*points[3][axis]);
+}
+
+function arrow(points, color, width, dashed=false) {
+  ctx.lineWidth=width;
+  ctx.strokeStyle=color;
+  ctx.setLineDash(dashed ? [4,5] : []);
+  ctx.beginPath();
+  ctx.moveTo(...points[0]);
+  ctx.bezierCurveTo(...points[1],...points[2],...points[3]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const tip=pointOn(points,.88);
+  const lead=pointOn(points,.84);
+  const angle=Math.atan2(tip[1]-lead[1],tip[0]-lead[0]);
+  ctx.beginPath();
+  ctx.moveTo(tip[0]-7*Math.cos(angle-.55),tip[1]-7*Math.sin(angle-.55));
+  ctx.lineTo(...tip);
+  ctx.lineTo(tip[0]-7*Math.cos(angle+.55),tip[1]-7*Math.sin(angle+.55));
+  ctx.stroke();
+}
+
+function draw() {
+  const bounds = diagram.getBoundingClientRect();
+  const scale = Math.min(devicePixelRatio || 1,2);
+  const width = Math.round(bounds.width*scale);
+  const height = Math.round(bounds.height*scale);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width=width; canvas.height=height;
+  }
+  if (!ctx) return;
+  ctx.setTransform(scale,0,0,scale,0,0);
+  ctx.clearRect(0,0,bounds.width,bounds.height);
+  const scenario=scenarios[key];
+  const step=scenario.steps[stepIndex];
+  const colors=getComputedStyle(root);
+  const shade=colors.getPropertyValue("--route").trim();
+  const accent=colors.getPropertyValue("--accent").trim();
+  const segments=(step.route ?? []).slice(1).map((to,i)=>[step.route[i],to]);
+  for (const [from,to] of scenario.links) {
+    if (segments.some(segment=>segment.includes(from)&&segment.includes(to))) continue;
+    arrow(curve(from,to),shade,1.4,true);
+  }
+  for (const [from,to] of segments) arrow(curve(from,to),accent,2.7);
+  if (!segments.length || routeProgress >= 1 || motion.matches) return;
+  const progress=routeProgress*segments.length;
+  const pair=segments[Math.floor(progress)];
+  const point=pointOn(curve(...pair),progress%1);
+  ctx.save();
+  ctx.fillStyle=accent;
+  ctx.strokeStyle="#ffffff";
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.arc(...point,8,0,Math.PI*2);
+  ctx.fill();ctx.stroke();
+  ctx.fillStyle="#ffffff";
+  ctx.fillRect(point[0]-3,point[1]-1,6,2);
+  ctx.restore();
+}
+
+function animate() {
+  cancelAnimationFrame(frame);
+  const now=performance.now();
+  function advance(time) {
+    routeProgress=Math.min(1,(time-now)/850);
+    draw();
+    if(routeProgress<1) frame=requestAnimationFrame(advance);
+  }
+  frame=requestAnimationFrame(advance);
+}
+
+function render(animateChange) {
+  const scenario=scenarios[key];
+  const step=scenario.steps[stepIndex];
+  byId("stage-no").textContent=(stepIndex+1)+" / "+scenario.steps.length+" 단계";
+  byId("step-title").textContent=step.title;
+  byId("step-body").textContent=step.body;
+  byId("message-state").textContent=step.state;
+  byId("web-note").textContent=scenario.source==="web" ? "이번 주문을 보내는 곳" : "주문을 보낼 수 있는 곳";
+  byId("app-note").textContent=scenario.source==="app" ? (key==="replay" ? "지난 주문이 들어온 곳" : "이번 주문을 보내는 곳") : "주문을 보낼 수 있는 곳";
+  updateHub(scenario,step);
+  updateCards(scenario,step);
+  const hub=diagram.querySelector('[data-node="hub"]');
+  hub.setAttribute("aria-label",scenario.hub[0]+(step.signal ? " · "+step.signal : ""));
+  byId("back").disabled=stepIndex===0;
+  byId("next").disabled=stepIndex===scenario.steps.length-1;
+  [...byId("steps").children].forEach((button,i)=>button.setAttribute("aria-pressed",String(i===stepIndex)));
+  cancelAnimationFrame(frame);
+  routeProgress=1;
+  draw();
+  if (animateChange && step.route && !motion.matches) animate();
+}
+
 function stop() {
   clearInterval(timer);
-  timer = undefined;
-  byId("play").textContent = "자동 재생";
+  timer=undefined;
+  byId("play").textContent="자동 재생";
 }
-function renderScenario(key) {
-  stop();
-  scenarioKey = key;
-  index = 0;
-  const scenario = scenarios[key];
-  document.documentElement.style.setProperty("--accent", key === "ack" || key === "dead" ? "var(--rabbit)" : "var(--kafka)");
-  selector.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.scenario === key)));
-  byId("scenario-title").textContent = scenario.title;
-  byId("scenario-subtitle").textContent = scenario.subtitle;
-  byId("code").textContent = scenario.code;
-  nodes = scenario.nodes.map(([type, title, detail]) => {
-    const node = element("li", undefined, "node");
-    node.append(element("span", type, "node-type"), element("span", title, "node-label"), element("span", detail, "node-detail"));
-    return node;
-  });
-  packet = element("li", undefined, "packet");
-  packet.setAttribute("aria-hidden", "true");
-  track.replaceChildren(...nodes, packet);
-  byId("steps").replaceChildren(...scenario.steps.map(([, title]) => element("li", title)));
-  renderStep(false);
-}
-function renderStep(animate) {
-  const scenario = scenarios[scenarioKey];
-  const [target, title, body] = scenario.steps[index];
-  const origin = currentAnimation && currentAnimation.playState === "running"
-    ? getComputedStyle(packet).transform : packet.style.transform;
-  currentAnimation?.cancel();
-  const node = nodes[target];
-  const x = node.offsetLeft + node.offsetWidth / 2 - packet.offsetWidth / 2;
-  const y = node.offsetTop + 9;
-  const destination = "translate(" + x + "px," + y + "px)";
-  packet.style.transform = destination;
-  if (animate && origin && !reducedMotion.matches) {
-    currentAnimation = packet.animate([{transform:origin},{transform:destination}], {duration:560,easing:"ease-in-out"});
-  }
-  nodes.forEach((item, n) => {
-    item.classList.toggle("active", n === target);
-    item.classList.toggle("visited", scenario.steps.slice(0,index + 1).some(([stepTarget]) => stepTarget === n));
-  });
-  [...byId("steps").children].forEach((item,n) => {
-    if (n === index) item.setAttribute("aria-current","step");
-    else item.removeAttribute("aria-current");
-  });
-  byId("step-title").textContent = title;
-  byId("step-body").textContent = body;
-  byId("position").textContent = (index + 1) + " / " + scenario.steps.length + " 단계";
-  byId("back").disabled = index === 0;
-  byId("next").disabled = index === scenario.steps.length - 1;
-}
-function move(delta) {
-  const last = scenarios[scenarioKey].steps.length - 1;
-  const next = index + delta;
-  if (next < 0 || next > last) return;
-  index = next;
-  renderStep(true);
-  if (index === last) stop();
-}
-selector.forEach(button => button.addEventListener("click", () => renderScenario(button.dataset.scenario)));
-byId("back").addEventListener("click", () => { stop(); move(-1); });
-byId("next").addEventListener("click", () => { stop(); move(1); });
-byId("reset").addEventListener("click", () => { stop(); index = 0; renderStep(false); });
-byId("play").addEventListener("click", () => {
-  if (timer !== undefined) { stop(); return; }
-  if (byId("next").disabled) { index = 0; renderStep(false); }
-  byId("play").textContent = "일시정지";
-  timer = setInterval(() => move(1), 1550);
-});
-window.addEventListener("resize", () => renderStep(false));
-renderScenario("ack");
 
-const liveButtons = [...document.querySelectorAll("[data-live]")];
+function select(scenarioKey) {
+  stop();
+  key=scenarioKey;
+  stepIndex=0;
+  const scenario=scenarios[key];
+  root.dataset.family=scenario.family;
+  root.querySelectorAll("[data-case]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.case===key)));
+  byId("scene-title").textContent=scenario.title;
+  byId("broker-name").textContent=scenario.family==="rabbit" ? "RabbitMQ" : "Apache Kafka";
+  byId("hub-title").textContent=scenario.hub[0];
+  byId("hub-label").textContent=scenario.hub[1];
+  byId("outbound").replaceChildren(element("p","받는 곳","column-label"),...scenario.recipients.map(makeRecipient));
+  byId("code")?.replaceChildren(scenario.code);
+  byId("glossary")?.replaceChildren(...scenario.terms.flatMap(([term,description])=>[element("dt",term),element("dd",description)]));
+  byId("steps").replaceChildren(...scenario.steps.map((step,i)=>{
+    const button=element("button",String(i+1));
+    button.type="button";
+    button.setAttribute("aria-label",(i+1)+"단계 "+step.title);
+    button.addEventListener("click",()=>{stop();stepIndex=i;render(true);});
+    return button;
+  }));
+  render(false);
+}
+
+function move(change) {
+  const next=stepIndex+change;
+  if(next<0||next>=scenarios[key].steps.length) return;
+  stepIndex=next;
+  render(true);
+  if(byId("next").disabled) stop();
+}
+
+root.querySelectorAll("[data-case]").forEach(button=>button.addEventListener("click",()=>select(button.dataset.case)));
+byId("back").addEventListener("click",()=>{stop();move(-1);});
+byId("next").addEventListener("click",()=>{stop();move(1);});
+byId("reset").addEventListener("click",()=>{stop();stepIndex=0;render(false);});
+byId("play").addEventListener("click",()=>{
+  if(timer!==undefined){stop();return;}
+  if(byId("next").disabled){stepIndex=0;render(false);}
+  byId("play").textContent="일시정지";
+  timer=setInterval(()=>move(1),2000);
+});
+select("ack");
+new ResizeObserver(draw).observe(diagram);
+//LIVE_SCRIPT
+const liveButtons = [...root.querySelectorAll("[data-live]")];
 const liveStatus = byId("live-status");
 const ownEvents = new Set();
 const rendered = new Set();
@@ -374,6 +614,9 @@ async function connect() {
   }
 }
 connect();
+
+//END_LIVE_SCRIPT
+})();
 </script>
 </body>
 </html>
