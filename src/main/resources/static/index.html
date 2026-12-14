@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>메시지가 지나가는 길 · 메시지 큐 실습</title>
+<style>
+  :root { color-scheme: dark; --bg:#10151d; --surface:#161e29; --line:#344256; --text:#f2f5fa; --muted:#afbed1; --rabbit:#ffb26b; --kafka:#78e6cb; --accent:var(--rabbit); font-family:system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:radial-gradient(ellipse at top right,#23384a 0,transparent 43rem),var(--bg); color:var(--text); line-height:1.6; }
+  main { width:min(1120px,calc(100% - 40px)); margin:auto; padding:52px 0 64px; }
+  h1,h2,h3,p { margin:0; }
+  h1 { font-size:clamp(2.1rem,5.5vw,4.3rem); letter-spacing:-.07em; line-height:1.15; margin:6px 0 12px; }
+  h2 { font-size:1.35rem; letter-spacing:-.035em; }
+  h3 { font-size:1.12rem; }
+  .eyebrow { color:var(--kafka); font:600 .81rem/1.6 ui-monospace,monospace; letter-spacing:.1em; }
+  .muted { color:var(--muted); }
+  header { margin-bottom:32px; }
+  .tabs,.toolbar,.live-actions { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+  .tabs { margin:14px 0; }
+  button,input { font:inherit; }
+  button { min-height:42px; padding:7px 13px; color:var(--text); background:#202c3b; border:1px solid var(--line); border-radius:8px; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); }
+  button[aria-pressed="true"], .primary { background:var(--accent); color:#10151d; border-color:var(--accent); font-weight:700; }
+  button:disabled { opacity:.45; cursor:default; }
+  :focus-visible { outline:3px solid #e7f2ff; outline-offset:3px; }
+  .panel { padding:clamp(16px,3vw,28px); background:var(--surface); border:1px solid var(--line); border-radius:15px; }
+  .panel-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 20px; align-items:baseline; margin-bottom:22px; }
+  .panel-head .muted { font-size:.9rem; }
+  .track { position:relative; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(12px,4.2vw,51px); min-height:140px; align-items:stretch; margin:0; padding:0; list-style:none; }
+  .node { position:relative; min-height:118px; display:grid; align-content:center; gap:3px; padding:15px 11px; text-align:center; border:1px solid var(--line); border-radius:10px; background:#101821; overflow-wrap:anywhere; }
+  .node:nth-child(-n+3)::after { content:""; position:absolute; height:1px; width:clamp(12px,4.2vw,51px); background:#61738b; left:100%; top:50%; }
+  .node.active { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+  .node.visited .node-detail { color:var(--accent); }
+  .node-type { font:600 .68rem/1.5 ui-monospace,monospace; letter-spacing:.07em; color:var(--muted); }
+  .node-label { font-weight:750; }
+  .node-detail { color:var(--muted); font-size:.8rem; }
+  .packet { position:absolute; top:0; left:0; width:14px; height:14px; z-index:2; pointer-events:none; background:var(--accent); border:2px solid #10151d; border-radius:50%; box-shadow:0 0 0 2px var(--accent); }
+  .current { margin:17px 0 15px; min-height:100px; padding:13px 17px; background:#1e2b3b; border-radius:10px; border-left:3px solid var(--accent); }
+  .current p { color:var(--muted); }
+  .toolbar { justify-content:space-between; }
+  .toolbar > div { display:flex; flex-wrap:wrap; gap:8px; }
+  .steps { margin:0; padding-left:1.4rem; color:var(--muted); font-size:.92rem; }
+  .steps li { padding:3px 0; }
+  .steps li[aria-current="step"] { color:var(--accent); font-weight:700; }
+  .notes { display:grid; grid-template-columns:1fr 1.15fr; gap:24px; margin-top:24px; }
+  .notes h3 { margin-bottom:9px; }
+  pre { color:#d7e5f4; padding:13px; margin:0; border:1px solid var(--line); border-radius:8px; background:#101821; white-space:pre-wrap; overflow-wrap:anywhere; min-height:112px; }
+  code { font-family:ui-monospace,monospace; font-size:.84em; }
+  .live { margin-top:24px; }
+  .live p { margin:5px 0 12px; }
+  input { padding:7px 10px; background:#101821; color:var(--text); border:1px solid var(--line); border-radius:8px; width:10rem; }
+  .live-actions label { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
+  .events { max-height:260px; overflow:auto; margin:12px 0 0; padding:10px 14px 10px 32px; background:#101821; border-radius:8px; font:.84rem/1.8 ui-monospace,monospace; overflow-wrap:anywhere; }
+  .events:empty { display:none; }
+  details { margin-top:24px; }
+  summary { cursor:pointer; }
+  table { border-collapse:collapse; width:100%; margin-top:10px; min-width:460px; }
+  td,th { padding:9px 12px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }
+  .table-wrap { overflow:auto; }
+  @media (max-width:640px) {
+    main { width:calc(100% - 24px); padding-top:27px; }
+    .track { grid-template-columns:1fr 1fr; gap:12px; }
+    .node { min-height:95px; }
+    .node:nth-child(even)::after { display:none; }
+    .node:nth-child(-n+3)::after { width:12px; }
+    .notes { grid-template-columns:1fr; }
+    .current { min-height:126px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">SPRING BOOT · RABBITMQ · APACHE KAFKA</p>
+    <h1>메시지가 지나가는 길</h1>
+    <p class="muted">주문 알림 작업은 큐로, 주문이 생성됐다는 사실은 이벤트 로그로 전달해 보세요.</p>
+  </header>
+
+  <section aria-labelledby="simulation">
+    <h2 id="simulation">동작 시뮬레이션</h2>
+    <div class="tabs" aria-label="실습 시나리오">
+      <button data-scenario="ack" aria-pressed="true">RabbitMQ · ACK</button>
+      <button data-scenario="dead" aria-pressed="false">RabbitMQ · NACK와 DLQ</button>
+      <button data-scenario="groups" aria-pressed="false">Kafka · 컨슈머 그룹</button>
+      <button data-scenario="replay" aria-pressed="false">Kafka · 리플레이</button>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h3 id="scenario-title"></h3>
+        <span class="muted" id="scenario-subtitle"></span>
+      </div>
+      <ol class="track" id="track" aria-label="메시지 이동 경로"></ol>
+      <div class="current" aria-live="polite" aria-atomic="true">
+        <h3 id="step-title"></h3>
+        <p id="step-body"></p>
+      </div>
+      <div class="toolbar">
+        <div>
+          <button id="play" class="primary">자동 재생</button>
+          <button id="back">이전</button>
+          <button id="next">다음</button>
+          <button id="reset">처음으로</button>
+        </div>
+        <span id="position" class="muted"></span>
+      </div>
+      <div class="notes">
+        <section aria-labelledby="step-heading">
+          <h3 id="step-heading">처리 순서</h3>
+          <ol class="steps" id="steps"></ol>
+        </section>
+        <section aria-labelledby="code-heading">
+          <h3 id="code-heading">Spring Boot 코드</h3>
+          <pre><code id="code"></code></pre>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel live" aria-labelledby="live">
+    <h2 id="live">실제 브로커로 보내기</h2>
+    <p class="muted" id="live-status" role="status"></p>
+    <div class="live-actions">
+      <label>주문 ID <input id="order" value="ORD-42" maxlength="40" autocomplete="off"></label>
+      <button data-live="rabbit">RabbitMQ 전송</button>
+      <button data-live="dead">실패 주문 전송</button>
+      <button data-live="kafka">Kafka 전송</button>
+      <button data-live="replay">Kafka 리플레이</button>
+    </div>
+    <ol class="events" id="events" aria-label="브로커 실습 기록" tabindex="0"></ol>
+  </section>
+
+  <details class="panel" open>
+    <summary>어떤 프로젝트에 잘 맞을까요?</summary>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">질문</th><th scope="col">RabbitMQ 작업 큐</th><th scope="col">Kafka 이벤트 로그</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">어디에 보낼까요?</th><td>Exchange가 routing key와 binding으로 큐 선택</td><td>키에 따라 토픽의 파티션 선택</td></tr>
+        <tr><th scope="row">누가 처리할까요?</th><td>같은 큐를 보는 워커 한 곳에 각 전달을 할당</td><td>그룹마다 독립적으로 읽으며, 그룹 안에서 파티션 분담</td></tr>
+        <tr><th scope="row">처리 후에는?</th><td>ACK한 메시지는 해당 큐에서 제거</td><td>그룹이 오프셋을 커밋하고 레코드는 보존 정책에 따라 유지</td></tr>
+        <tr><th scope="row">잘 맞는 예</th><td>이메일 발송, 썸네일 생성, 문서 변환</td><td>주문 이벤트 구독, 클릭스트림 분석, CDC 파이프라인</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </details>
+</main>
+<script>
+const scenarios = {
+  ack: {
+    title: "알림 작업을 워커 하나가 처리",
+    subtitle: "RabbitMQ · 직접 라우팅",
+    nodes: [["PRODUCER","주문 API","ORD-42"],["EXCHANGE","Direct exchange","notification.send"],["QUEUE","알림 작업 큐","대기 또는 전달 중"],["CONSUMERS","워커 A / 워커 B","이번 전달 → 워커 A"]],
+    steps: [
+      [0,"알림 작업을 보냅니다","주문 API가 주문 ID를 메시지 본문에 담아 발행합니다."],
+      [1,"Exchange가 경로를 찾습니다","routing key가 binding과 일치해 알림 작업 큐로 들어갑니다."],
+      [2,"알림 큐에서 전달을 기다립니다","워커가 작업을 가져가면 ACK가 올 때까지 해당 전달은 미확인 상태입니다."],
+      [3,"워커 하나가 작업합니다","같은 큐를 구독하는 두 워커 중 이번 전달은 A가 받습니다."],
+      [2,"ACK를 받고 큐에서 제거합니다","처리를 끝낸 워커가 ACK를 보내면 큐에서 이 메시지가 제거됩니다."]
+    ],
+    code: "rabbit.send(EXCHANGE, ROUTING_KEY, message, correlation);\n// @RabbitListener(queues = JOBS)\nchannel.basicAck(delivery, false);"
+  },
+  dead: {
+    title: "실패한 작업을 격리",
+    subtitle: "RabbitMQ · Dead-letter queue",
+    nodes: [["QUEUE","알림 작업 큐","ORD-42"],["CONSUMER","알림 워커","실패 발생"],["EXCHANGE","Dead-letter exchange","기본 exchange"],["QUEUE","실패 보관 큐","lab.notification.dead"]],
+    steps: [
+      [0,"실패하도록 설정한 주문이 도착합니다","시뮬레이션에서 메시지는 알림 작업 큐에 있는 상태로 시작합니다."],
+      [1,"워커가 NACK를 보냅니다","이 예제는 requeue=false로 설정해 원래 큐에 다시 넣지 않습니다."],
+      [2,"Dead-letter 경로를 사용합니다","작업 큐에 설정한 DLX가 구성된 routing key로 메시지를 보냅니다."],
+      [3,"실패 메시지를 따로 확인합니다","DLQ에서 원인을 조사한 뒤 재처리 여부를 결정할 수 있습니다."]
+    ],
+    code: "QueueBuilder.durable(JOBS)\n    .deadLetterExchange(\"\")\n    .deadLetterRoutingKey(DEAD).build();\nchannel.basicNack(delivery, false, false);"
+  },
+  groups: {
+    title: "같은 주문 이벤트를 두 그룹이 읽음",
+    subtitle: "Kafka · 키, 파티션, 오프셋",
+    nodes: [["PRODUCER","주문 API","key = ORD-42"],["TOPIC","주문 이벤트 로그","P0 · P1 · P2"],["GROUP","재고 그룹","읽기와 커밋"],["GROUP","분석 그룹","독립 읽기와 커밋"]],
+    steps: [
+      [0,"주문 생성 사실을 발행합니다","주문 ID를 레코드의 키로 사용합니다."],
+      [1,"파티션에 레코드를 추가합니다","그림에서는 P1에 기록됐다고 가정합니다. 실제 파티션과 오프셋은 실행 기록에서 확인할 수 있습니다."],
+      [2,"재고 그룹이 읽고 커밋합니다","재고 그룹 내부에서는 P1을 맡은 컨슈머가 처리합니다."],
+      [3,"분석 그룹도 같은 레코드를 읽습니다","두 그룹의 진행 위치는 독립적입니다. 설명 순서이며 실제 처리 순서는 달라질 수 있습니다."]
+    ],
+    code: "kafka.send(EVENTS, orderId, eventId);\n// 두 @KafkaListener는 groupId가 서로 다름\nacknowledgment.acknowledge();"
+  },
+  replay: {
+    title: "이미 소비한 이벤트를 다시 읽음",
+    subtitle: "Kafka · 보존 구간에서 다시 읽기",
+    nodes: [["TOPIC","주문 이벤트 로그","P1 · offset 8"],["GROUP","기존 컨슈머","next offset 9"],["OBSERVER","관찰용 컨슈머","seekToBeginning"],["RESULT","이전 레코드 조회","P1 · offset 8"]],
+    steps: [
+      [0,"Kafka 로그에 레코드가 있습니다","이 예에서는 P1의 오프셋 8이 보존 기간 안에 있습니다."],
+      [1,"기존 그룹이 다음 위치를 커밋합니다","P1의 다음 읽기 위치는 9가 됩니다. 레코드 8은 로그에 남습니다."],
+      [2,"별도의 컨슈머가 처음부터 읽습니다","토픽 파티션을 직접 할당하고 현재 보존된 가장 이른 오프셋으로 이동합니다."],
+      [3,"같은 오프셋의 레코드를 확인합니다","관찰용 컨슈머는 기존 그룹의 오프셋을 바꾸지 않습니다."]
+    ],
+    code: "reader.assign(partitions);\nreader.seekToBeginning(partitions);\nreader.poll(Duration.ofMillis(300));"
+  }
+};
+const byId = id => document.getElementById(id);
+const track = byId("track");
+const selector = [...document.querySelectorAll("[data-scenario]")];
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let scenarioKey = "ack";
+let index = 0;
+let timer;
+let nodes = [];
+let packet;
+let currentAnimation;
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function stop() {
+  clearInterval(timer);
+  timer = undefined;
+  byId("play").textContent = "자동 재생";
+}
+function renderScenario(key) {
+  stop();
+  scenarioKey = key;
+  index = 0;
+  const scenario = scenarios[key];
+  document.documentElement.style.setProperty("--accent", key === "ack" || key === "dead" ? "var(--rabbit)" : "var(--kafka)");
+  selector.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.scenario === key)));
+  byId("scenario-title").textContent = scenario.title;
+  byId("scenario-subtitle").textContent = scenario.subtitle;
+  byId("code").textContent = scenario.code;
+  nodes = scenario.nodes.map(([type, title, detail]) => {
+    const node = element("li", undefined, "node");
+    node.append(element("span", type, "node-type"), element("span", title, "node-label"), element("span", detail, "node-detail"));
+    return node;
+  });
+  packet = element("li", undefined, "packet");
+  packet.setAttribute("aria-hidden", "true");
+  track.replaceChildren(...nodes, packet);
+  byId("steps").replaceChildren(...scenario.steps.map(([, title]) => element("li", title)));
+  renderStep(false);
+}
+function renderStep(animate) {
+  const scenario = scenarios[scenarioKey];
+  const [target, title, body] = scenario.steps[index];
+  const origin = currentAnimation && currentAnimation.playState === "running"
+    ? getComputedStyle(packet).transform : packet.style.transform;
+  currentAnimation?.cancel();
+  const node = nodes[target];
+  const x = node.offsetLeft + node.offsetWidth / 2 - packet.offsetWidth / 2;
+  const y = node.offsetTop + 9;
+  const destination = "translate(" + x + "px," + y + "px)";
+  packet.style.transform = destination;
+  if (animate && origin && !reducedMotion.matches) {
+    currentAnimation = packet.animate([{transform:origin},{transform:destination}], {duration:560,easing:"ease-in-out"});
+  }
+  nodes.forEach((item, n) => {
+    item.classList.toggle("active", n === target);
+    item.classList.toggle("visited", scenario.steps.slice(0,index + 1).some(([stepTarget]) => stepTarget === n));
+  });
+  [...byId("steps").children].forEach((item,n) => {
+    if (n === index) item.setAttribute("aria-current","step");
+    else item.removeAttribute("aria-current");
+  });
+  byId("step-title").textContent = title;
+  byId("step-body").textContent = body;
+  byId("position").textContent = (index + 1) + " / " + scenario.steps.length + " 단계";
+  byId("back").disabled = index === 0;
+  byId("next").disabled = index === scenario.steps.length - 1;
+}
+function move(delta) {
+  const last = scenarios[scenarioKey].steps.length - 1;
+  const next = index + delta;
+  if (next < 0 || next > last) return;
+  index = next;
+  renderStep(true);
+  if (index === last) stop();
+}
+selector.forEach(button => button.addEventListener("click", () => renderScenario(button.dataset.scenario)));
+byId("back").addEventListener("click", () => { stop(); move(-1); });
+byId("next").addEventListener("click", () => { stop(); move(1); });
+byId("reset").addEventListener("click", () => { stop(); index = 0; renderStep(false); });
+byId("play").addEventListener("click", () => {
+  if (timer !== undefined) { stop(); return; }
+  if (byId("next").disabled) { index = 0; renderStep(false); }
+  byId("play").textContent = "일시정지";
+  timer = setInterval(() => move(1), 1550);
+});
+window.addEventListener("resize", () => renderStep(false));
+renderScenario("ack");
+
+const liveButtons = [...document.querySelectorAll("[data-live]")];
+const liveStatus = byId("live-status");
+const ownEvents = new Set();
+const rendered = new Set();
+let cursor = 0;
+let polling = false;
+
+async function api(path, options) {
+  const response = await fetch(new URL(path, location.href), { ...options, cache:"no-store", signal:AbortSignal.timeout(25000) });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  return response.json();
+}
+function log(text) {
+  const list = byId("events");
+  list.append(element("li", text));
+  if (list.childElementCount > 70) list.firstElementChild.remove();
+  list.scrollTop = list.scrollHeight;
+}
+function logEvents(entries) {
+  for (const entry of entries) {
+    cursor = Math.max(cursor, entry.sequence);
+    if (!ownEvents.has(entry.eventId) || rendered.has(entry.sequence)) continue;
+    rendered.add(entry.sequence);
+    log(entry.broker + " · " + entry.stage + " · " + entry.eventId.slice(0,8) + " · " + entry.details);
+  }
+}
+async function poll() {
+  if (polling || ownEvents.size === 0 || document.hidden) return;
+  polling = true;
+  try {
+    logEvents(await api("api/events?after=" + cursor));
+  } catch (error) {
+    liveStatus.textContent = "실행 기록 연결이 끊겼습니다. " + error.message;
+  } finally {
+    polling = false;
+  }
+}
+async function runLive(action) {
+  const orderId = byId("order").value.trim();
+  if (action !== "replay" && !/^[A-Za-z0-9_-]{1,40}$/.test(orderId)) {
+    liveStatus.textContent = "주문 ID에 영문, 숫자, 하이픈 또는 밑줄을 1–40자 입력하세요.";
+    byId("order").focus();
+    return;
+  }
+  liveButtons.forEach(button => button.disabled = true);
+  liveStatus.textContent = "브로커 응답을 기다리는 중입니다.";
+  try {
+    if (action === "replay") {
+      const records = await api("api/kafka/replay");
+      for (const record of records) {
+        log("Kafka · replay · P" + record.partition + " · offset " + record.offset + " · key " + record.orderId + " · " + record.eventId.slice(0,8));
+      }
+      liveStatus.textContent = records.length + "건을 보존 구간에서 다시 읽었습니다. 최대 100건까지 표시합니다.";
+    } else {
+      const broker = action === "dead" ? "rabbit" : action;
+      const result = await api("api/orders/" + broker, {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({orderId,fail:action === "dead"})
+      });
+      ownEvents.add(result.eventId);
+      logEvents(await api("api/events"));
+      liveStatus.textContent = "발행이 확인됐습니다. 아래에서 워커 또는 컨슈머의 처리를 확인하세요.";
+    }
+  } catch (error) {
+    liveStatus.textContent = "브로커 요청 결과를 확인할 수 없습니다. " + error.message;
+  } finally {
+    liveButtons.forEach(button => button.disabled = false);
+  }
+}
+async function connect() {
+  liveButtons.forEach(button => button.disabled = true);
+  liveStatus.textContent = "실습 서버에서 이 페이지를 열면 실제 브로커로 전송할 수 있습니다.";
+  if (location.protocol === "file:") return;
+  try {
+    const entries = await api("api/events");
+    if (!Array.isArray(entries)) return;
+    liveStatus.textContent = "Spring Boot 실습 서버에 연결됐습니다.";
+    liveButtons.forEach(button => button.disabled = false);
+    liveButtons.forEach(button => button.addEventListener("click", () => runLive(button.dataset.live)));
+    setInterval(poll, 1000);
+  } catch {
+    liveStatus.textContent = "Spring Boot 실습 서버에서 이 페이지를 열면 실제 브로커로 전송할 수 있습니다.";
+  }
+}
+connect();
+</script>
+</body>
+</html>
