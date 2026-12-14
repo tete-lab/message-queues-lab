@@ -38,7 +38,9 @@ services:
       timeout: 8s
       retries: 20
   app:
-    build: .
+    build:
+      context: .
+      target: ${LAB_BUILD_TARGET:-runtime}
     environment:
       LAB_BASE_PATH: /message-queues
       SPRING_RABBITMQ_HOST: rabbit

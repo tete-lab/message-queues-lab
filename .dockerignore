@@ -1,4 +1,5 @@
 .git
 .env
-target
+target/*
+!target/message-queues-lab-1.0.0.jar
 .idea
