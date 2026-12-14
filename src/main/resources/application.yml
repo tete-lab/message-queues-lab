@@ -1,0 +1,29 @@
+server:
+  servlet:
+    context-path: ${LAB_BASE_PATH:/message-queues}
+spring:
+  rabbitmq:
+    requested-heartbeat: 15s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: 1
+        concurrency: 2
+  kafka:
+    producer:
+      acks: all
+      properties:
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 15000
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      properties:
+        default.api.timeout.ms: 5000
+    listener:
+      ack-mode: manual_immediate
