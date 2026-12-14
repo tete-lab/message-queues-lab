@@ -89,6 +89,15 @@ RABBIT_MANAGEMENT_PORT=15672
 
 Actions에서 `main` 브랜치의 *Message queues lab CI*를 실행하며 `deploy`를 선택합니다. 검증이 통과하면 그 커밋의 프로젝트 파일만 전송하고, 고정 Compose 프로젝트 이름으로 컨테이너를 갱신합니다. TLS 리버스 프록시의 경로는 서버에서 한 번 연결합니다.
 
+## Remotion 실습과 건수별 속도 비교
+
+Spring Boot 앱을 실행한 뒤 [Remotion 실습과 속도 비교](http://localhost:8080/message-queues/benchmarks.html)를 엽니다. 브로커 없이 확인하려면 `src/main/resources/static/benchmarks.html`을 브라우저로 직접 열 수 있습니다.
+
+RabbitMQ ACK·DLQ, Kafka 독립 그룹·리플레이, Spring `@Scheduled`의 흐름을 재생할 수 있습니다. 결과 화면에서 100건, 1,000건, 10,000건의 완료 시간과 초당 처리량을 전환하고, 표에서 같은 건수의 스케줄러 대비 차이를 확인합니다.
+
+- [측정 조건과 비교표](docs/benchmark.md) · [원본 실측 CSV](docs/benchmark.csv)
+- [Remotion Studio 소스와 실행 방법](remotion/README.md)
+
 ## 참고 문서
 
 - [RabbitMQ Queues](https://www.rabbitmq.com/docs/queues) · [ACK와 Publisher Confirm](https://www.rabbitmq.com/docs/confirms)
