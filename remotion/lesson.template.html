@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>한 통의 메시지는 어디로 갈까? · 메시지 큐 실습</title>
+<style>__STYLE__</style>
+</head>
+<body>
+<main id="mq-learning">
+  <a class="skip" href="#simulation">실습으로 바로 가기</a>
+  <header class="site-bar wrap">
+    <a class="wordmark" href="./index.html">메시지 큐 실습</a>
+    <nav aria-label="학습 메뉴">
+      <a href="#simulation" aria-current="page">흐름 체험</a>
+      <a href="./benchmarks.html">속도 비교</a>
+      <a href="#live">실제 브로커</a>
+    </nav>
+  </header>
+  <div class="wrap">
+    <section class="intro" aria-labelledby="heading">
+      <h1 id="heading">한 통의 메시지는<br>어디로 갈까?</h1>
+      <p>쇼핑몰에 주문이 들어왔습니다. 직접 메시지를 보내고, 어디에 쌓이며 누가 가져가는지 살펴보세요.</p>
+    </section>
+    <section id="simulation" aria-labelledby="experiment-title">
+      <h2 id="experiment-title">주문 메시지 실험실</h2>
+      <div class="tabs" role="group" aria-label="메시지 처리 방식">
+        <button type="button" data-mode="ack" aria-pressed="true">알림 보내기</button>
+        <button type="button" data-mode="dead" aria-pressed="false">실패한 알림</button>
+        <button type="button" data-mode="groups" aria-pressed="false">두 팀이 읽기</button>
+        <button type="button" data-mode="replay" aria-pressed="false">지난 주문 읽기</button>
+        <button type="button" data-mode="schedule" aria-pressed="false">정해진 시간에 처리</button>
+      </div>
+      <div class="controls">
+        <div class="control-group" role="group" aria-label="메시지 보내기">
+          <button class="primary" id="send-one" type="button">1건 보내기</button>
+          <button id="send-many" type="button">5건 보내기</button>
+        </div>
+        <div class="control-group" role="group" aria-label="처리 조작">
+          <button id="step-action" type="button">한 단계 처리</button>
+          <button id="auto-action" type="button" aria-pressed="false">연속 처리</button>
+          <button id="undo-action" type="button">이전</button>
+          <button id="reset-action" type="button">초기화</button>
+        </div>
+      </div>
+      <div class="experiment">
+        <svg id="message-map" role="img" aria-label="주문 메시지 이동 지도">
+          <title>주문 메시지 이동 지도</title>
+          <desc>보내는 곳에서 메시지가 대기열이나 기록 장부를 거쳐 처리 담당자에게 간다. 상태는 도식 아래에서도 읽을 수 있다.</desc>
+          <defs>
+            <marker id="arrow-muted" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 L7 4 L1 7" fill="none" stroke="#7e9493"/></marker>
+            <marker id="arrow-active" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 L7 4 L1 7" fill="none" stroke="#005b51"/></marker>
+          </defs>
+          <g id="routes"></g>
+          <g id="map-stations"></g>
+          <g id="map-packets" aria-hidden="true"></g>
+        </svg>
+        <div class="observation">
+          <p class="eyebrow" id="method-name"></p>
+          <h3 id="lesson-action" aria-live="polite"></h3>
+          <p id="lesson-explanation"></p>
+          <dl id="lab-state" class="stats"></dl>
+        </div>
+      </div>
+      <details class="notes"><summary>이 장면의 기술 용어와 Spring Boot 코드</summary><p id="term"></p><pre><code id="sample-code"></code></pre></details>
+    </section>
+    <section class="chapter" aria-labelledby="benchmark-teaser">
+      <div><h2 id="benchmark-teaser">한 건에서 만 건으로</h2><p>다섯 가지 Remotion 장면을 재생하고 실제로 측정한 완료 시간과 초당 처리량을 비교합니다.</p></div>
+      <a class="text-link" href="./benchmarks.html">Remotion 실습과 속도 비교 →</a>
+    </section>
+    __LIVE__
+    <footer class="site-foot"><a href="https://github.com/tete-lab/message-queues-lab">GitHub 소스</a><a href="#heading">맨 위로 ↑</a></footer>
+  </div>
+</main>
+<script>__LESSON_JS__</script>
+<script>__LIVE_JS__</script>
+</body>
+</html>

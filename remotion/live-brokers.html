@@ -1,0 +1,12 @@
+<details class="live" id="live"><summary>실제 RabbitMQ·Kafka에서 메시지 보내기</summary>
+
+    <p class="muted" id="live-status" role="status"></p>
+    <div class="live-actions">
+      <label>주문 ID <input id="order" value="ORD-42" maxlength="40" autocomplete="off"></label>
+      <button data-live="rabbit">RabbitMQ 전송</button>
+      <button data-live="dead">실패 주문 전송</button>
+      <button data-live="kafka">Kafka 전송</button>
+      <button data-live="replay">Kafka 리플레이</button>
+    </div>
+    <ol class="events" id="events" aria-label="브로커 실습 기록" tabindex="0"></ol>
+  </details>
