@@ -33,6 +33,8 @@ jobs:
           base=http://127.0.0.1:8080/message-queues
           curl --retry 30 --retry-all-errors --retry-delay 2 --max-time 5 -fsS "$base/" -o /tmp/message-queues.html
           grep -q 'id="simulation"' /tmp/message-queues.html
+          curl -fsS "$base/benchmarks.html" -o /tmp/message-queues-benchmarks.html
+          grep -q '건수별 배치 완료 시간 로그 그래프' /tmp/message-queues-benchmarks.html
           curl --fail-with-body --json '{"orderId":"CI-42","fail":false}' "$base/api/orders/rabbit"
           curl --fail-with-body --json '{"orderId":"CI-42","fail":false}' "$base/api/orders/kafka"
       - if: failure()
