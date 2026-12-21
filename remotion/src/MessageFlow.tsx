@@ -25,7 +25,7 @@ function Wiring({flow,stageIndex,progress}: {flow:Flow;stageIndex:number;progres
   const current=active[Math.min(Math.floor(percent),active.length-1)];
   const packet=current ? pointAt(current[0],current[1],progress===1?1:percent%1) : null;
   return <>
-    <svg width={1280} height={720} style={{position:"absolute",inset:0}} aria-hidden="true">
+    <svg width={1280} height={290} viewBox="0 208 1280 290" style={{position:"absolute",left:0,top:208,pointerEvents:"none"}} aria-hidden="true">
       {edges.map(([from,to])=><polyline key={from+to} points={outline(from,to).map(p=>p.x+","+p.y).join(" ")}
         stroke="#9eaba6" strokeWidth={3} strokeDasharray="7 9" fill="none"/>)}
       {active.map(([from,to])=><polyline key={from+to} points={outline(from,to).map(p=>p.x+","+p.y).join(" ")}
@@ -33,8 +33,8 @@ function Wiring({flow,stageIndex,progress}: {flow:Flow;stageIndex:number;progres
     </svg>
     {packet && progress>0.05 && progress<0.97 ? <div style={{
       position:"absolute",left:packet.x,top:packet.y-35,translate:"-50% -50%",zIndex:10,
-      background:flow.accent,color:"#fff",borderRadius:16,padding:"7px 14px",
-      boxShadow:"0 5px 13px #1a26152e",fontWeight:800,fontSize:25,whiteSpace:"nowrap"
+      background:flow.accent,color:"#fff",borderRadius:4,padding:"7px 14px",
+      fontWeight:800,fontSize:25,whiteSpace:"nowrap"
     }}>{flow.stages[stageIndex].packet ?? (flow.id.startsWith("kafka")?"주문 기록":"알림 요청")}</div> : null}
   </>;
 }
@@ -46,14 +46,14 @@ function DiagramCard({role,title,note,active,color,tint,records}:{
   const central=role==="middle";
   return <div style={{
     position:"absolute",left:x,top:y,translate:"-50% -50%",width:central?314:252,minHeight:central?166:111,
-    borderRadius:22,border:active?"3px solid "+color:"2px solid #c9d0c7",
-    boxSizing:"border-box",background:central||active?tint:"#fffdf5",padding:central?"23px 22px":"16px 18px"
+    borderRadius:7,border:active?"3px solid "+color:"2px solid #c9d0c7",
+    boxSizing:"border-box",background:central||active?tint:"#ffffff",padding:central?"23px 22px":"16px 18px"
   }}>
     <div style={{fontSize:central?34:31,fontWeight:850,letterSpacing:"-.065em",lineHeight:1.14}}>{title}</div>
     <div style={{fontSize:22,color:"#41565d",marginTop:8,fontWeight:650}}>{note}</div>
     {records && <div style={{display:"flex",gap:6,marginTop:12}}>{records.map((record,i)=>
       <span key={record} style={{fontSize:13.5,fontWeight:780,color:i===2?"white":"#183434",
-        background:i===2?color:"#fffdf5",borderRadius:6,padding:"3px 5px"}}>{record}</span>)}</div>}
+        background:i===2?color:"#ffffff",borderRadius:6,padding:"3px 5px"}}>{record}</span>)}</div>}
   </div>;
 }
 
@@ -67,10 +67,10 @@ export const MessageFlow = ({scene,heading}: {scene:string;heading:string}) => {
   const progress=interpolate(frame%stageSpan,[0,Math.round(1.45*fps)],[0,1],
     {...clamp,easing:Easing.bezier(.3,.05,.22,1)});
   const target=current.route?.at(-1);
-  return <AbsoluteFill style={{background:"#f5f3e8",color:"#182e34",fontFamily:"system-ui, Malgun Gothic, sans-serif"}}>
-    <div style={{position:"absolute",inset:"202px 72px 213px",borderRadius:24,
+  return <AbsoluteFill style={{background:"#f8faf7",color:"#182e34",fontFamily:"system-ui, Malgun Gothic, sans-serif"}}>
+    <div style={{position:"absolute",inset:"202px 72px 213px",borderRadius:0,
       backgroundImage:"radial-gradient(#cbd3c7 1px, transparent 1px)",backgroundSize:"16px 16px",
-      backgroundColor:"#eeefe5"}}/>
+      backgroundColor:"#eaf1ec"}}/>
     <Interactive.Div name="Technology" style={{position:"absolute",left:96,top:52,fontSize:23,fontWeight:800,letterSpacing:".07em",color:"#335050"}}>
       {flow.family}
     </Interactive.Div>

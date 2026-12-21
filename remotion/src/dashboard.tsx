@@ -119,34 +119,56 @@ function Measurements(){
   </section>;
 }
 
-function App(){
+function RemotionLesson(){
   const [current,setCurrent]=useState(0);
   const [step,setStep]=useState(0);
+  const [frame,setFrame]=useState(0);
+  const [playing,setPlaying]=useState(false);
   const player=useRef<PlayerRef>(null);
+  const playerShell=useRef<HTMLDivElement>(null);
   const flow=flows[current];
   useEffect(()=>{
     const instance=player.current;
     if(!instance)return;
-    const update=(event:{detail:{frame:number}})=>setStep(Math.min(3,Math.floor(event.detail.frame/STAGE_FRAMES)));
+    const update=(event:{detail:{frame:number}})=>{
+      setFrame(event.detail.frame);
+      setStep(Math.min(3,Math.floor(event.detail.frame/STAGE_FRAMES)));
+    };
+    const started=()=>setPlaying(true);
+    const stopped=()=>setPlaying(false);
     instance.addEventListener("frameupdate",update);
-    return ()=>instance.removeEventListener("frameupdate",update);
+    instance.addEventListener("play",started);
+    instance.addEventListener("pause",stopped);
+    instance.addEventListener("ended",stopped);
+    return ()=>{
+      instance.removeEventListener("frameupdate",update);
+      instance.removeEventListener("play",started);
+      instance.removeEventListener("pause",stopped);
+      instance.removeEventListener("ended",stopped);
+    };
   },[current]);
-  return <main className="layout">
-    <header><p className="technologies">RABBITMQ · APACHE KAFKA · SPRING</p>
-      <h1>주문 메시지가<br/>움직이는 다섯 가지 길</h1>
-      <p>한 건의 주문을 따라가고, 같은 요청을 100건부터 10,000건까지 보냈을 때의 실측 시간을 비교해 보세요.</p>
-      <a className="jump" href="#measurements">건수별 속도 비교 ↓</a>
-    </header>
-    <section className="lab" aria-label="Remotion 실습">
+  return <section className="lab" aria-label="Remotion 실습">
       <div className="scenario-switch" role="group" aria-label="시나리오">
         {flows.map((item,index)=><button key={item.id} aria-pressed={index===current}
-          onClick={()=>{if(index!==current){setCurrent(index);setStep(0);}}}>{item.label}</button>)}
+          onClick={()=>{if(index!==current){setCurrent(index);setStep(0);setFrame(0);setPlaying(false);}}}>{item.label}</button>)}
       </div>
       <div className="lesson">
-        <div className="player"><Player key={flow.id} ref={player} component={MessageFlow}
+        <div className="player" ref={playerShell}><Player key={flow.id} ref={player} component={MessageFlow}
           inputProps={{scene:flow.id,heading:flow.label}} compositionWidth={1280} compositionHeight={720}
-          durationInFrames={FLOW_FRAMES} fps={FPS} controls acknowledgeRemotionLicense={false}
-          style={{width:"100%",aspectRatio:"16 / 9"}} /></div>
+          durationInFrames={FLOW_FRAMES} fps={FPS} acknowledgeRemotionLicense={false}
+          style={{width:"100%",aspectRatio:"16 / 9"}} />
+          <div className="play-tools" role="group" aria-label="영상 재생 조작">
+            <button type="button" onClick={()=>{if(!playing&&frame===FLOW_FRAMES-1)player.current?.seekTo(0);player.current?.toggle();}}>
+              {playing?"일시정지":"재생"}
+            </button>
+            <input type="range" min={0} max={FLOW_FRAMES-1} value={frame} aria-label="영상 재생 위치"
+              onChange={event=>{const next=Number(event.target.value);player.current?.pause();player.current?.seekTo(next);setFrame(next);}} />
+            {document.fullscreenEnabled&&<button type="button" onClick={()=>{
+              if(document.fullscreenElement===playerShell.current) void document.exitFullscreen();
+              else void playerShell.current?.requestFullscreen();
+            }}>전체 화면</button>}
+          </div>
+        </div>
         <div className="reading">
           <p className="technologies">{flow.family}</p>
           <h2>{flow.stages[step].title}</h2>
@@ -157,7 +179,24 @@ function App(){
               onClick={()=>{player.current?.pause();player.current?.seekTo(index*STAGE_FRAMES);setStep(index);}}>{index+1}</button>)}</div>
         </div>
       </div>
+    </section>;
+}
+
+function App(){
+  return <main className="layout">
+    <header className="site-bar">
+      <a className="wordmark" href={location.protocol==="file:"?"./message-queues-demo.html":"./index.html"}>메시지 큐 실습</a>
+      <nav aria-label="학습 메뉴">
+        <a href={location.protocol==="file:"?"./message-queues-demo.html":"./index.html"}>흐름 체험</a>
+        <a href="#measurements" aria-current="page">속도 비교</a>
+      </nav>
+    </header>
+    <section className="hero">
+      <h1>같은 메시지,<br/>다른 처리 시간</h1>
+      <div className="hero-copy"><p>Remotion으로 다섯 가지 흐름을 보고, 실제로 측정한 100건부터 10,000건까지의 처리 시간을 비교합니다.</p>
+      <a className="jump" href="#measurements">실측 그래프와 비교표 ↓</a></div>
     </section>
+    <RemotionLesson/>
     <Measurements/>
   </main>;
 }
